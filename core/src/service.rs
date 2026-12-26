@@ -156,13 +156,14 @@ impl Transaction {
 
 async fn cancel(pairing: &mut Option<Transaction>, status: &mut Status) {
     status.pairing = Pairing::Idle;
-    if let Some(mut active) = pairing.take() {
-        if !matches!(
-            time::timeout(Duration::from_secs(3), active.session.cancel()).await,
-            Ok(Ok(()))
-        ) {
-            status.error = Some("取消请求未确认，配对码将自动过期。".into());
-        }
+    let Some(mut active) = pairing.take() else {
+        return;
+    };
+    if !matches!(
+        time::timeout(Duration::from_secs(3), active.session.cancel()).await,
+        Ok(Ok(()))
+    ) {
+        status.error = Some("取消请求未确认，配对码将自动过期。".into());
     }
 }
 
@@ -230,6 +231,7 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
                 }
                 Some(Command::Retry) => {
                     cancel(&mut pairing, &mut self.status).await;
+                    self.status.error = None;
                     return Ok(Next::Reconnect);
                 }
                 Some(Command::Cancel) => {
@@ -361,6 +363,7 @@ pub async fn run(
     loop {
         service.status.connecting = true;
         service.status.online = false;
+        service.status.peers.clear();
         service.status.pairing = Pairing::Idle;
         service.status.error = None;
         (service.report)(service.status.clone());
