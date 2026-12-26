@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>WeClipSync</title>
+  <style>/* stylesheet */</style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><i class="mark" aria-hidden="true"></i>WeClipSync</div>
+      <button id="pause" class="quiet">暂停同步</button>
+    </header>
+    <section class="summary" aria-live="polite">
+      <div class="art" aria-hidden="true"><i></i><i></i><b>⇄</b></div>
+      <h1 id="headline">连接另一台设备</h1>
+      <p id="summary">配对后自动同步新复制的文字和图片。</p>
+    </section>
+    <div id="error" role="alert" hidden><span></span><button id="retry" class="link">重试</button></div>
+    <section id="devices" hidden>
+      <div class="row"><h2>已配对设备</h2><button class="link" id="add">添加设备</button></div>
+      <ul id="peers"></ul>
+    </section>
+    <section id="pairing">
+      <div id="choices" class="choices">
+        <button id="issue" class="primary">生成配对码</button>
+        <button id="enter" class="secondary">输入配对码</button>
+      </div>
+      <div id="entry" hidden>
+        <label for="digits">输入另一台设备上的六位配对码</label>
+        <div class="row code-entry">
+          <input id="digits" placeholder="000000" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false">
+          <button id="join" class="primary" disabled>加入</button>
+        </div>
+      </div>
+      <div id="issued" hidden>
+        <p>在另一台设备上输入此码，60 秒内有效</p>
+        <output id="code"></output>
+      </div>
+      <div id="confirm" hidden>
+        <p>允许这台设备同步剪贴板吗？</p>
+        <strong id="peer"></strong>
+        <button id="approve" class="primary">确认配对</button>
+      </div>
+      <p id="waiting" role="status" hidden></p>
+      <button id="cancel" class="link" hidden>取消</button>
+      <p id="hint" class="hint">也可使用微信输入法「跨设备粘贴」的配对码。</p>
+    </section>
+    <section class="settings">
+      <label class="row">登录时启动<input type="checkbox" id="autostart" role="switch"></label>
+      <details>
+        <summary>排除应用<span id="count"></span></summary>
+        <label id="appsLabel" for="apps">输入应用名，用逗号隔开</label>
+        <div class="row">
+          <input type="text" id="apps" maxlength="1024" placeholder="1Password, KeePassXC" autocomplete="off" spellcheck="false">
+          <button id="save" class="secondary">保存</button>
+        </div>
+      </details>
+    </section>
+    <footer><span id="device"></span><span>通过微信输入法服务同步</span></footer>
+  </main>
+  <script>/* application */</script>
+</body>
+</html>
