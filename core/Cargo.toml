@@ -1,0 +1,12 @@
+[package]
+name = "weclipsync-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+wx-ime-sdk = { git = "https://github.com/mkdir700/wx-ime-sdk", rev = "48f55c99a8fa461d12b9d219c8407d1324892d02", features = ["vendored-openssl"] }
+tokio.workspace = true
+serde.workspace = true
+tempfile = "3"
