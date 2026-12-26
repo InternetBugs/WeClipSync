@@ -42,9 +42,16 @@ mod tests {
     #[test]
     fn persists_pause_and_exclusions_and_reports_corruption() {
         let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("settings.json"),
+            br#"{"paused":false,"excluded_apps":["Vault"]}"#,
+        )
+        .unwrap();
         let mut policy = load(dir.path()).unwrap();
+        assert!(policy.trusted_senders.is_empty() && policy.copy_target.is_none());
+        policy.trusted_senders.push("10".into());
+        policy.copy_target = Some("12".into());
         policy.paused = true;
-        policy.excluded_apps.push("Vault".into());
         save(dir.path(), &policy).unwrap();
         assert!(load(dir.path()).unwrap() == policy);
         fs::write(dir.path().join("settings.json"), b"{").unwrap();

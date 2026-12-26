@@ -4,6 +4,92 @@ let view;
 let entering = false;
 let adding = false;
 let busy = false;
+let lastPeers;
+
+function amount(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 ** 2) return (bytes / 1024).toFixed(1) + " KiB";
+  return (bytes / 1024 ** 2).toFixed(1) + " MiB";
+}
+
+function drawPeers(peers, policy) {
+  const key = JSON.stringify([peers, policy.trusted_senders, policy.copy_target]);
+  if (key === lastPeers) return;
+  lastPeers = key;
+  const previous = el("destination").value;
+  const labels = peers.map(({ name, id }) => {
+    const duplicate = peers.some(peer => peer.id !== id && peer.name === name);
+    return duplicate ? name + " · " + id.slice(-6) : name;
+  });
+  const options = () => peers.map(({ id }, index) => new Option(labels[index], id));
+  el("destination").replaceChildren(...options());
+  if (peers.some(peer => peer.id === previous)) el("destination").value = previous;
+  el("copyTarget").replaceChildren(new Option("关闭", ""), ...options());
+  if (peers.some(peer => peer.id === policy.copy_target)) el("copyTarget").value = policy.copy_target;
+  el("peers").replaceChildren(...peers.map(({ id }, index) => {
+    const item = document.createElement("li");
+    item.className = "row";
+    const name = document.createElement("span");
+    name.textContent = labels[index];
+    const label = document.createElement("label");
+    label.textContent = "自动接收";
+    const trust = document.createElement("input");
+    trust.type = "checkbox";
+    trust.setAttribute("role", "switch");
+    trust.setAttribute("aria-label", "自动接收来自 " + labels[index] + " 的文件");
+    trust.checked = policy.trusted_senders.includes(id);
+    trust.onchange = () => send("trust", { peer: id, enabled: trust.checked });
+    label.append(trust);
+    item.append(name, label);
+    return item;
+  }));
+}
+
+function drawFiles() {
+  const { status, selection, policy } = view;
+  const { file, online, peers } = status;
+  const { phase, peer, bytes, total, rate, name, copied } = file;
+  const active = ["invited", "waiting", "connecting", "sending", "receiving"].includes(phase);
+  const moving = phase === "sending" || phase === "receiving";
+  const invited = phase === "invited";
+  const titles = {
+    invited: peer + " 想发送文件",
+    waiting: "等待 " + peer + " 接收",
+    connecting: "正在连接 " + peer,
+    sending: "正在发送给 " + peer,
+    receiving: "正在接收来自 " + peer + " 的文件",
+    sent: "已发送给 " + peer,
+    received: "已收到 " + peer + " 的文件",
+    failed: "传输失败",
+    cancelled: "已取消传输",
+  };
+  el("transfer").hidden = phase === "idle" || (!active && !!selection);
+  el("discoveryError").hidden = !file.discovery_error;
+  el("fileTitle").textContent = titles[phase] || "";
+  el("stopFile").hidden = !active;
+  el("stopFile").textContent = invited ? "忽略" : "取消";
+  el("acceptFile").hidden = !invited;
+  el("acceptFile").disabled = policy.paused;
+  el("progress").hidden = !moving;
+  if (total) el("progress").value = 100 * bytes / total;
+  else el("progress").removeAttribute("value");
+  const details = [];
+  if (invited) details.push("确认发送设备后，文件将保存到下载目录下的 WeClipSync 文件夹。");
+  if (name) details.push(name);
+  if (moving) {
+    details.push(amount(bytes) + (total ? " / " + amount(total) : ""));
+    if (rate) details.push(amount(rate) + "/s");
+  } else if (total !== null) details.push(amount(total));
+  if (phase === "received") details.push(copied ? "可直接粘贴" : "已保存到接收文件夹");
+  if (file.message) details.push(file.message);
+  el("fileDetail").textContent = details.join(" · ");
+  el("selection").hidden = !selection || active;
+  el("filename").textContent = selection ? selection.name + " · " + amount(selection.bytes) : "";
+  el("pickFile").hidden = !!selection || active;
+  el("pickFile").disabled = el("sendFile").disabled = !online || policy.paused || active;
+  el("add").disabled = active;
+  drawPeers(peers, policy);
+}
 
 function draw() {
   if (!view) return;
@@ -45,11 +131,8 @@ function draw() {
   el("error").querySelector("span").textContent = message || "";
   el("retry").hidden = !status.error || !idle || connecting;
   el("devices").hidden = !paired || showPairing;
-  el("peers").replaceChildren(...peers.map(({ name }) => {
-    const item = document.createElement("li");
-    item.textContent = name;
-    return item;
-  }));
+  drawFiles();
+  document.body.classList.toggle("paired", !showPairing);
   el("pairing").hidden = !showPairing;
   el("choices").hidden = !idle || entering;
   el("issue").disabled = busy || connecting;
@@ -76,6 +159,7 @@ function draw() {
 }
 
 window.render = next => {
+  if (next.status.file.phase === "invited") adding = false;
   if (next.status.pairing.step !== "idle" || next.status.error) {
     entering = false;
     el("digits").value = "";
@@ -129,9 +213,16 @@ el("add").onclick = () => {
   adding = true;
   draw();
 };
+el("pickFile").onclick = () => send("pickFile");
+el("clearFile").onclick = () => send("clearFile");
+el("sendFile").onclick = () => send("sendFile", { target: el("destination").value });
+el("acceptFile").onclick = () => send("acceptFile", { token: view.status.file.token });
+el("stopFile").onclick = () => send("cancelFile", { token: view.status.file.token });
+el("downloads").onclick = () => send("openDownloads");
+el("copyTarget").onchange = event => send("copyTarget", { peer: event.target.value || null });
 el("autostart").onchange = event => send("autostart", { enabled: event.target.checked });
 el("save").onclick = () => {
   send("exclude", { names: el("apps").value });
-  document.querySelector("details").open = false;
+  el("exclusions").open = false;
 };
 send("ready");

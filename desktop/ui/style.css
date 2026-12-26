@@ -66,9 +66,24 @@ body[data-state="paused"] .art b { background: var(--sub); font-size: 15px; }
 #digits::placeholder { opacity: .38; }
 #join { min-width: 90px; }
 #error { display: flex; align-items: center; gap: 10px; justify-content: space-between; color: var(--error); font-size: 13px; margin-bottom: 12px; }
-#peers { padding: 5px 0 13px; list-style: none; }
-#peers li { padding: 8px 0; overflow-wrap: anywhere; }
-#peers li::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin: 0 10px 2px 2px; background: var(--sub); }
+.paired .summary { padding-block: 16px; margin-block: 14px; }
+.paired .art { transform: scale(.85); }
+#peers { padding: 0; list-style: none; }
+#peers li { padding: 7px 0; overflow-wrap: anywhere; }
+#peers label { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 12px; white-space: nowrap; }
+.drop-zone { border: 1.5px dashed var(--accent); color: var(--accent); width: 100%; background: transparent; padding: 14px; margin: 6px 0 14px; }
+.drop-zone span { display: block; font-size: 12px; color: var(--sub); font-weight: 400; margin-top: 3px; }
+.dragging::after { content: "松开以选择文件"; position: fixed; inset: 9px; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 15px; background: var(--tint); color: var(--accent); font-weight: 700; font-size: 20px; pointer-events: none; }
+select { flex: 1; min-width: 0; font: inherit; border: 1px solid var(--rule); border-radius: 8px; background: var(--field); color: var(--ink); padding: 7px; }
+.auto-copy { font-size: 13px; margin: 4px 0 14px; }
+.auto-copy select { max-width: 57%; }
+#selection, #transfer { overflow-wrap: anywhere; margin: 5px 0 14px; padding: 12px; background: var(--field); border-radius: 10px; }
+#selection .row + .row, #acceptFile { margin-top: 8px; }
+#selection select { background: var(--paper); }
+#fileDetail { user-select: text; }
+#progress { accent-color: var(--accent); width: 100%; height: 8px; }
+.warning { color: var(--error); }
+.paired .settings > label, .paired summary { min-height: 46px; }
 .settings { margin-top: auto; }
 .settings > label, summary { min-height: 53px; cursor: pointer; border-top: 1px solid var(--rule); }
 summary { display: flex; align-items: center; list-style: none; }

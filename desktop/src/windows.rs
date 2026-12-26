@@ -43,6 +43,12 @@ fn owner() -> Option<String> {
     Some(Path::new(&path).file_name()?.to_string_lossy().into_owned())
 }
 
+pub fn has_files() -> bool {
+    const CF_HDROP: u32 = 15;
+    // This query doesn't open the clipboard or return a live handle.
+    unsafe { IsClipboardFormatAvailable(CF_HDROP) != 0 }
+}
+
 pub fn private(policy: &Policy) -> bool {
     for marker in [
         "ExcludeClipboardContentFromMonitorProcessing",

@@ -64,6 +64,16 @@ fn read_clip(policy: &Policy) -> Result<Option<Clip>, ClipboardError> {
         return Ok(None);
     }
     let mut board = SystemBoard::new().map_err(|_| ClipboardError::Busy)?;
+    if platform::has_files() {
+        if policy.copy_target.is_none() {
+            return Ok(None);
+        }
+        let paths = board.get().file_list().map_err(|_| ClipboardError::Busy)?;
+        return match paths.as_slice() {
+            [path] if path.is_absolute() => Ok(Some(Clip::File(path.clone()))),
+            _ => Err(ClipboardError::Unsupported),
+        };
+    }
     match board.get_text() {
         Ok(text) if !text.is_empty() => return Ok(Some(Clip::Text(text))),
         Err(arboard::Error::ClipboardOccupied) => return Err(ClipboardError::Busy),
@@ -220,6 +230,25 @@ mod tests {
             panic!("image missing")
         };
         assert_eq!(decode(&png).unwrap().bytes, image.bytes);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("剪贴板 测试.pdf");
+        std::fs::write(&path, b"sample").unwrap();
+        Desktop.write(Clip::File(path.clone())).unwrap();
+        assert!(Desktop.read(&policy).unwrap().is_none());
+        let files = Policy {
+            copy_target: Some("12".into()),
+            ..Policy::default()
+        };
+        assert!(matches!(Desktop.read(&files).unwrap(), Some(Clip::File(value)) if value == path));
+        SystemBoard::new()
+            .unwrap()
+            .set()
+            .file_list(&[&path, &path])
+            .unwrap();
+        assert!(matches!(
+            Desktop.read(&files),
+            Err(ClipboardError::Unsupported)
+        ));
         SystemBoard::new()
             .unwrap()
             .set()
