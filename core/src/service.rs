@@ -1,5 +1,6 @@
 use crate::{
     Clipboard, ClipboardError, Policy,
+    files::{Device, FileAction, FileStatus, Files},
     sync::{Activity, Failure, Sync},
 };
 use serde::Serialize;
@@ -11,6 +12,7 @@ use tokio::{
 use wx_ime_sdk::{Client, ClientOptions, Error, Group, PairingCode, PairingSession, PairingUpdate};
 
 pub enum Command {
+    File(FileAction),
     Issue,
     Join(String),
     Confirm,
@@ -38,7 +40,8 @@ pub enum Pairing {
 pub struct Status {
     pub connecting: bool,
     pub online: bool,
-    pub peers: Vec<String>,
+    pub peers: Vec<Device>,
+    pub file: FileStatus,
     pub pairing: Pairing,
     pub activity: String,
     pub error: Option<String>,
@@ -50,7 +53,10 @@ impl Status {
             .into_iter()
             .flat_map(|g| &g.devices)
             .filter(|d| d.uin != own)
-            .map(|d| d.name.clone())
+            .map(|d| Device {
+                id: d.uin.to_string(),
+                name: d.name.clone(),
+            })
             .collect();
         if self.peers.is_empty() {
             None
@@ -76,7 +82,7 @@ impl Status {
 
     fn record(&mut self, result: Result<Activity, Failure>) -> bool {
         match result {
-            Ok(Activity::Idle) => return true,
+            Ok(Activity::Idle | Activity::SendFile(..)) => return true,
             Ok(Activity::Skipped) => self.activity = "已跳过过期或不支持的内容".into(),
             Ok(Activity::Sent) => self.activity = "已发送到同步服务".into(),
             Ok(Activity::Received(source)) => self.activity = format!("已接收来自 {source} 的内容"),
@@ -195,6 +201,7 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
         self.status.connecting = false;
         self.status.error = None;
         let mut sync = Sync::default();
+        let mut files = Files::new(&self.directory);
         sync.reset(&self.clipboard);
         let mut pairing: Option<Transaction> = None;
         let mut clock = time::interval(Duration::from_millis(400));
@@ -205,6 +212,9 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
         let mut pending = initial;
 
         loop {
+            let current = self.policy.borrow().clone();
+            files.advance(&self.clipboard, &mut sync, &current).await;
+            self.status.file = files.state.clone();
             if previous.as_ref() != Some(&self.status) {
                 (self.report)(self.status.clone());
                 previous = Some(self.status.clone());
@@ -216,7 +226,7 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
                     biased;
                     result = self.policy.changed() => {
                         if result.is_err() { return Ok(Next::Stop); }
-                        self.policy.borrow_and_update();
+                        if self.policy.borrow_and_update().paused && files.busy() { files.cancel(); }
                         sync.reset(&self.clipboard);
                         continue;
                     }
@@ -225,6 +235,12 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
                 }
             };
             let result = match command {
+                Some(Command::File(action)) => {
+                    if pairing.is_none() {
+                        files.action(action, client, &self.status.peers, &self.policy.borrow());
+                    }
+                    continue;
+                }
                 Some(Command::Stop) => {
                     cancel(&mut pairing, &mut self.status).await;
                     return Ok(Next::Stop);
@@ -239,7 +255,7 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
                     continue;
                 }
                 Some(action @ (Command::Issue | Command::Join(_))) => {
-                    if pairing.is_some() {
+                    if pairing.is_some() || files.busy() {
                         continue;
                     }
                     let code = match action {
@@ -282,7 +298,7 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
                         poll_at = Instant::now() + Duration::from_secs(2);
                         active.poll(&mut self.status).await
                     } else {
-                        if Instant::now() >= group_at {
+                        if !files.busy() && Instant::now() >= group_at {
                             let updated = self
                                 .status
                                 .update_group(client.group().await?.as_ref(), own);
@@ -299,10 +315,27 @@ impl<C: Clipboard, F: Fn(Status)> Service<C, F> {
                         let sent = sync
                             .send(client, &self.clipboard, &self.policy, &self.directory)
                             .await;
-                        if !self.status.record(sent) {
+                        if let Ok(Activity::SendFile(path, target)) = sent {
+                            if files.busy() {
+                                self.status.activity = "文件传输中，请稍后重新复制。".into();
+                            } else {
+                                files.action(
+                                    FileAction::Send { path, target },
+                                    client,
+                                    &self.status.peers,
+                                    &self.policy.borrow(),
+                                );
+                            }
+                        } else if !self.status.record(sent) {
                             return Ok(Next::Reconnect);
                         }
-                        if Instant::now() >= poll_at && !self.policy.has_changed().unwrap_or(true) {
+                        if !self.policy.has_changed().unwrap_or(true) {
+                            files.poll(client, &self.status.peers, &self.policy).await;
+                        }
+                        if !files.busy()
+                            && Instant::now() >= poll_at
+                            && !self.policy.has_changed().unwrap_or(true)
+                        {
                             let received = sync
                                 .receive(client, &self.clipboard, &self.policy, id)
                                 .await;
@@ -364,6 +397,7 @@ pub async fn run(
         service.status.connecting = true;
         service.status.online = false;
         service.status.peers.clear();
+        service.status.file = FileStatus::default();
         service.status.pairing = Pairing::Idle;
         service.status.error = None;
         (service.report)(service.status.clone());

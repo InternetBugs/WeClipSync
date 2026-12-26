@@ -5,7 +5,10 @@ use tokio::{
     sync::{mpsc, watch},
     time::timeout,
 };
-use weclipsync_core::{Clip, Clipboard, ClipboardError, Command, Pairing, Policy, Status, run};
+use weclipsync_core::{
+    Clip, Clipboard, ClipboardError, Command, FileAction, Pairing, Policy, Status, TransferPhase,
+    run,
+};
 
 #[derive(Clone, Default)]
 struct MemoryBoard(std::rc::Rc<RefCell<(u64, Option<Clip>)>>);
@@ -19,6 +22,7 @@ impl Clipboard for MemoryBoard {
         Ok(self.0.borrow().1.as_ref().map(|clip| match clip {
             Clip::Text(text) => Clip::Text(text.clone()),
             Clip::Image(bytes) => Clip::Image(bytes.clone()),
+            Clip::File(path) => Clip::File(path.clone()),
         }))
     }
 
@@ -39,6 +43,12 @@ async fn until(
             if let Some(error) = &status.error {
                 panic!("service check failed: {error}");
             }
+            assert_ne!(
+                status.file.phase,
+                TransferPhase::Failed,
+                "{}",
+                status.file.message
+            );
             if condition(&status) {
                 return status;
             }
@@ -59,7 +69,11 @@ async fn paired_sync() {
     let (right, right_commands) = mpsc::unbounded_channel();
     let (first_status, mut a) = mpsc::unbounded_channel();
     let (second_status, mut b) = mpsc::unbounded_channel();
-    let (_policy, settings) = watch::channel(Policy::default());
+    let download_dir = root.path().join("received");
+    let (policy, settings) = watch::channel(Policy {
+        download_dir: Some(download_dir.clone()),
+        ..Policy::default()
+    });
     let left_task = run(
         root.path().join("a"),
         "WeClipSync test A".into(),
@@ -94,12 +108,12 @@ async fn paired_sync() {
         )
         .await;
         left.send(Command::Confirm).unwrap();
-        until(&mut b, |s| {
-            s.peers.iter().any(|name| name == "WeClipSync test A")
+        let paired_b = until(&mut b, |s| {
+            s.peers.iter().any(|d| d.name == "WeClipSync test A")
         })
         .await;
-        until(&mut a, |s| {
-            s.peers.iter().any(|name| name == "WeClipSync test B")
+        let paired_a = until(&mut a, |s| {
+            s.peers.iter().any(|d| d.name == "WeClipSync test B")
         })
         .await;
         first
@@ -122,6 +136,53 @@ async fn paired_sync() {
         );
         tokio::time::sleep(Duration::from_secs(3)).await;
         assert_eq!((first.revision(), second.revision()), (2, 2));
+        let path = root.path().join("演示 文档.bin");
+        let content = vec![47u8; 700_000];
+        std::fs::write(&path, &content).unwrap();
+        let target = paired_a.peers[0].id.clone();
+        left.send(Command::File(FileAction::Send {
+            path: path.clone(),
+            target: target.clone(),
+        }))
+        .unwrap();
+        let pending = until(&mut b, |s| s.file.phase == TransferPhase::Invited).await;
+        right
+            .send(Command::File(FileAction::Accept(pending.file.token)))
+            .unwrap();
+        let received = until(&mut b, |s| s.file.phase == TransferPhase::Received).await;
+        let sent = until(&mut a, |s| s.file.phase == TransferPhase::Sent).await;
+        assert_eq!(sent.file.bytes, content.len() as u64);
+        assert!(received.file.copied);
+        assert_eq!(
+            std::fs::read(received.file.saved.unwrap()).unwrap(),
+            content
+        );
+        policy.send_modify(|p| {
+            p.trusted_senders.push(paired_b.peers[0].id.clone());
+            p.copy_target = Some(target.clone());
+        });
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        first.write(Clip::File(path.clone())).unwrap();
+        let duplicate = until(&mut b, |s| s.file.phase == TransferPhase::Received).await;
+        assert_eq!(duplicate.file.name, "演示 文档 (1).bin");
+        assert_eq!(
+            std::fs::read(duplicate.file.saved.unwrap()).unwrap(),
+            content
+        );
+        until(&mut a, |s| s.file.phase == TransferPhase::Sent).await;
+        policy.send_modify(|p| p.trusted_senders.clear());
+        left.send(Command::File(FileAction::Send { path, target }))
+            .unwrap();
+        let invitation = until(&mut b, |s| s.file.phase == TransferPhase::Invited).await;
+        let waiting = until(&mut a, |s| s.file.phase == TransferPhase::Waiting).await;
+        left.send(Command::File(FileAction::Cancel(waiting.file.token)))
+            .unwrap();
+        right
+            .send(Command::File(FileAction::Cancel(invitation.file.token)))
+            .unwrap();
+        until(&mut a, |s| s.file.phase == TransferPhase::Cancelled).await;
+        until(&mut b, |s| s.file.phase == TransferPhase::Cancelled).await;
+        assert_eq!(std::fs::read_dir(download_dir).unwrap().count(), 2);
         left.send(Command::Stop).unwrap();
         right.send(Command::Stop).unwrap();
     };

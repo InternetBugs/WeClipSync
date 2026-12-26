@@ -84,6 +84,7 @@ fn read_clip(policy: &Policy) -> Result<Option<Clip>, ClipboardError> {
 fn write_clip(clip: Clip) -> Result<(), ClipboardError> {
     let mut board = SystemBoard::new().map_err(|_| ClipboardError::Busy)?;
     match clip {
+        Clip::File(path) => board.set().file_list(&[path]),
         Clip::Text(text) => board.set_text(text),
         Clip::Image(bytes) => board.set_image(decode(&bytes)?),
     }

@@ -45,7 +45,7 @@ function draw() {
   el("error").querySelector("span").textContent = message || "";
   el("retry").hidden = !status.error || !idle || connecting;
   el("devices").hidden = !paired || showPairing;
-  el("peers").replaceChildren(...peers.map(name => {
+  el("peers").replaceChildren(...peers.map(({ name }) => {
     const item = document.createElement("li");
     item.textContent = name;
     return item;

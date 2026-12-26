@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::{io::Write, path::Path};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 use tokio::sync::watch;
 use wx_ime_sdk::{Client, ClipboardContent, ReceivedClipboard, ReceivedId};
 
@@ -11,11 +14,16 @@ pub const IMAGE_LIMIT: usize = 16 * 1024 * 1024;
 pub struct Policy {
     pub paused: bool,
     pub excluded_apps: Vec<String>,
+    pub trusted_senders: Vec<String>,
+    pub copy_target: Option<String>,
+    #[serde(skip)]
+    pub download_dir: Option<PathBuf>,
 }
 
 pub enum Clip {
     Text(String),
     Image(Vec<u8>),
+    File(PathBuf),
 }
 
 impl Clip {
@@ -25,6 +33,7 @@ impl Clip {
                 !text.is_empty() && text.len() <= TEXT_LIMIT && !text.contains('\0')
             }
             Self::Image(bytes) => !bytes.is_empty() && bytes.len() <= IMAGE_LIMIT,
+            Self::File(path) => path.is_absolute(),
         }
     }
 }
@@ -53,6 +62,7 @@ pub(crate) struct Sync {
 }
 
 pub(crate) enum Activity {
+    SendFile(PathBuf, String),
     Sent,
     Received(String),
     Skipped,
@@ -121,6 +131,12 @@ impl Sync {
             return Ok(Activity::Skipped);
         }
         let receipt = match change {
+            Clip::File(path) => {
+                return Ok(match current.copy_target {
+                    Some(target) => Activity::SendFile(path, target),
+                    None => Activity::Idle,
+                });
+            }
             Clip::Text(text) => client.send_text(&text).await?,
             Clip::Image(bytes) => {
                 let mut file = tempfile::Builder::new()
@@ -135,7 +151,7 @@ impl Sync {
         Ok(Activity::Sent)
     }
 
-    fn commit(&mut self, clipboard: &impl Clipboard, clip: Clip) -> Result<(), ClipboardError> {
+    pub fn commit(&mut self, clipboard: &impl Clipboard, clip: Clip) -> Result<(), ClipboardError> {
         if !clip.valid() {
             return Err(ClipboardError::Unsupported);
         }

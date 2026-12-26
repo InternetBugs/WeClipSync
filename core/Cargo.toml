@@ -10,3 +10,5 @@ wx-ime-sdk = { git = "https://github.com/mkdir700/wx-ime-sdk", rev = "48f55c99a8
 tokio.workspace = true
 serde.workspace = true
 tempfile = "3"
+if-addrs = "0.15"
+blake3 = "1"
