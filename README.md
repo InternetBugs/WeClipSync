@@ -12,6 +12,12 @@ Windows 和 macOS 的独立剪贴板客户端。通过 [wx-ime-sdk](https://gith
 
 「排除应用」用于限制本机发送。Windows 按剪贴板所属进程的文件名匹配，Mac 按读取时的前台应用名或 Bundle ID 匹配。在 Mac 上快速切换窗口会影响判断。复制敏感内容前可从托盘或菜单栏暂停。
 
+### 文件传输
+
+配对设备之间可以在主窗口拖入或选择单个文件，也可以从 Windows 托盘或 Mac 菜单栏选择「发送文件」。文件通过同一局域网直连传输，接收端会先显示发送设备名称并等待确认。接收文件保存到系统下载目录下的 WeClipSync 文件夹，同名文件会自动增加序号。发送中的文件可以取消，收到邀请时可以忽略。
+
+文件传输默认关闭「复制文件时发送到」和「自动接收」。在设置中选择具体设备后，复制文件才会自动发送。对某台设备开启信任后，可以自动接受它发来的文件。单个普通文件最大为 1 GiB，接收完成后可以把文件放入系统剪贴板，之后在文件管理器中粘贴。文件传输使用与剪贴板同步相同的 wx-ime-sdk 服务能力，官方微信输入法客户端是否将本程序显示为文件目标尚未完成互操作验证。
+
 设备身份和待确认的接收内容保存在用户数据目录下。Windows 为 `%LOCALAPPDATA%\WeClipSync`，macOS 为 `~/Library/Application Support/WeClipSync`。每台设备独立配对。
 
 ## 本地构建
@@ -25,6 +31,6 @@ Windows 和 macOS 的独立剪贴板客户端。通过 [wx-ime-sdk](https://gith
 
 ## 验证
 
-- `cargo test --locked --workspace` 运行离线测试。
+- `cargo test --locked --workspace` 运行离线测试和文件传输回归测试。
 - `cargo test --locked -p weclipsync isolated_windows_clipboard -- --ignored` 使用空的非交互 Windows 窗口站验证剪贴板读写和隐私标记。
 - `cargo test --locked -p weclipsync-core --test round_trip -- --ignored` 连接真实服务，创建两个临时身份，使用内存剪贴板交换测试文字和 PNG。
