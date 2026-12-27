@@ -38,5 +38,12 @@ cat > "$contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$contents/Info.plist"
-codesign --force --sign - dist/WeClipSync.app
-codesign --verify --strict dist/WeClipSync.app
+if [ "${1:-}" = --unsigned ]; then
+    exit 0
+fi
+if git config --local --get-regexp '^weclipsync[.]macossigning(certificate|passwordfile)$' >/dev/null 2>&1; then
+    sh desktop/sign-macos.sh
+else
+    codesign --force --sign - dist/WeClipSync.app
+    codesign --verify --strict dist/WeClipSync.app
+fi
