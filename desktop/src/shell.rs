@@ -240,27 +240,27 @@ impl App {
     }
 }
 
-// The same two opposing arrows appear in the pairing window and the menu bar.
-fn icon() -> Vec<u8> {
-    let mut rgba = Vec::with_capacity(32 * 32 * 4);
-    for y in 0i32..32 {
-        for x in 0i32..32 {
-            let (u, v) = if y < 16 { (x, y) } else { (31 - x, 31 - y) };
-            let shaft = (4..=25).contains(&u) && (8..=11).contains(&v);
-            let head = (20..=28).contains(&u) && (v - 9).abs() <= 28 - u && (v - 9).abs() <= 6;
-            let color = if !(shaft || head) {
-                [0, 0, 0, 0]
-            } else if cfg!(target_os = "macos") {
-                [0, 0, 0, 255]
-            } else if y < 16 {
-                [33, 196, 164, 255]
-            } else {
-                [62, 133, 239, 255]
-            };
-            rgba.extend(color);
-        }
+fn decode_png_rgba(bytes: &[u8]) -> (Vec<u8>, u32, u32) {
+    let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .expect("embedded PNG icon is valid")
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    (image.into_raw(), width, height)
+}
+
+fn window_icon_rgba() -> (Vec<u8>, u32, u32) {
+    decode_png_rgba(include_bytes!("../assets/icon-128.png"))
+}
+
+fn tray_icon_rgba() -> (Vec<u8>, u32, u32) {
+    #[cfg(target_os = "macos")]
+    {
+        decode_png_rgba(include_bytes!("../assets/tray-template-44.png"))
     }
-    rgba
+    #[cfg(not(target_os = "macos"))]
+    {
+        decode_png_rgba(include_bytes!("../assets/tray-color-64.png"))
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -319,13 +319,14 @@ pub fn launch() -> Result<()> {
         event_loop.set_activation_policy(ActivationPolicy::Accessory);
         event_loop
     };
+    let (icon_rgba, icon_w, icon_h) = window_icon_rgba();
     let window = WindowBuilder::new()
         .with_title("WeClipSync")
         .with_inner_size(LogicalSize::new(450, 594))
         .with_min_inner_size(LogicalSize::new(350, 425))
         .with_visible(!background)
         .with_focused(!background)
-        .with_window_icon(Some(tao::window::Icon::from_rgba(icon(), 32, 32)?))
+        .with_window_icon(Some(tao::window::Icon::from_rgba(icon_rgba, icon_w, icon_h)?))
         .build(&event_loop)?;
 
     let ipc = event_loop.create_proxy();
@@ -450,7 +451,9 @@ pub fn launch() -> Result<()> {
                 {
                     edit = edit_menu().ok();
                 }
-                let icon = tray_icon::Icon::from_rgba(icon(), 32, 32).expect("fixed 32×32 icon");
+                let (tray_rgba, tray_w, tray_h) = tray_icon_rgba();
+                let icon =
+                    tray_icon::Icon::from_rgba(tray_rgba, tray_w, tray_h).expect("valid tray icon");
                 #[cfg(windows)]
                 let builder = TrayIconBuilder::new().with_icon(icon);
                 #[cfg(target_os = "macos")]
@@ -511,4 +514,22 @@ pub fn launch() -> Result<()> {
             _ => {}
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_icons_decode_as_transparent_rgba() {
+        let (win, w, h) = window_icon_rgba();
+        assert_eq!((w, h), (128, 128));
+        assert_eq!(win.len(), (w * h * 4) as usize);
+        assert_eq!(win[3], 0);
+
+        let (tray, tw, th) = tray_icon_rgba();
+        assert!(tw >= 32 && th >= 32);
+        assert_eq!(tray.len(), (tw * th * 4) as usize);
+        assert_eq!(tray[3], 0);
+    }
 }

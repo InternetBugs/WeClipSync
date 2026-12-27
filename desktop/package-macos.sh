@@ -4,8 +4,9 @@ cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=12.0
 cargo build --locked --release -p weclipsync
 contents=dist/WeClipSync.app/Contents
-mkdir -p "$contents/MacOS"
+mkdir -p "$contents/MacOS" "$contents/Resources"
 install -m 755 target/release/weclipsync "$contents/MacOS/WeClipSync"
+install -m 644 desktop/assets/WeClipSync.icns "$contents/Resources/WeClipSync.icns"
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -13,6 +14,7 @@ cat > "$contents/Info.plist" <<'PLIST'
 <dict>
     <key>CFBundleName</key><string>WeClipSync</string>
     <key>CFBundleExecutable</key><string>WeClipSync</string>
+    <key>CFBundleIconFile</key><string>WeClipSync.icns</string>
     <key>CFBundleIdentifier</key><string>app.weclipsync.desktop</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>1</string>
