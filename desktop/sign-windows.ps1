@@ -13,8 +13,15 @@ if ($FromEnvironment) {
     $env:WINDOWS_CERTIFICATE_BASE64 = $null
     $env:WINDOWS_CERTIFICATE_PASSWORD = $null
 } else {
-    $certificatePath = git -C $PSScriptRoot config --local --get weclipsync.signingCertificate
-    $passwordPath = git -C $PSScriptRoot config --local --get weclipsync.signingPasswordFile
+    # git writes UTF-8; the Windows console code page would mangle non-ASCII paths.
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        $certificatePath = git -C $PSScriptRoot config --local --get weclipsync.signingCertificate
+        $passwordPath = git -C $PSScriptRoot config --local --get weclipsync.signingPasswordFile
+    } finally {
+        [Console]::OutputEncoding = $previousEncoding
+    }
     if (-not $certificatePath -or -not $passwordPath) { throw 'Missing local Windows signing configuration' }
     $pfx = [IO.File]::ReadAllBytes($certificatePath)
     $passphrase = [IO.File]::ReadAllText($passwordPath).TrimEnd([char[]]"`r`n")
