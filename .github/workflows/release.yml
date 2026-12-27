@@ -82,6 +82,18 @@ jobs:
         shell: pwsh
         run: cargo build --locked --release -p weclipsync --target x86_64-pc-windows-msvc
 
+      - name: Sign and timestamp Windows executable
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE_BASE64 -and -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
+            Write-Host '::warning::Windows signing secrets are missing. The Windows package will be unsigned.'
+            return
+          }
+          .\desktop\sign-windows.ps1 -FromEnvironment -Path 'target\x86_64-pc-windows-msvc\release\weclipsync.exe'
+
       - name: Package Windows zip
         shell: pwsh
         env:

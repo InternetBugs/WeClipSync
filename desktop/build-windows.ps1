@@ -23,6 +23,14 @@ try {
     if ($LASTEXITCODE) {
         throw "Cargo exited with code $LASTEXITCODE"
     }
+    if ($Release -and (Test-Path -LiteralPath '.git')) {
+        $settings = git config --local --name-only --list
+        if ($LASTEXITCODE) { throw 'Could not read local signing configuration' }
+        if (-not ($settings -match '^weclipsync\.signing(Certificate|PasswordFile)$')) { return }
+        $metadata = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
+        if ($LASTEXITCODE) { throw 'Could not locate Cargo build output' }
+        & "$PSScriptRoot\sign-windows.ps1" -Path (Join-Path $metadata.target_directory 'release\weclipsync.exe')
+    }
 } finally {
     Pop-Location
     $env:PATH = $previousPath
