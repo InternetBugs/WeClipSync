@@ -124,10 +124,12 @@ jobs:
           - arch: arm64
             runner: macos-15
             target: aarch64-apple-darwin
+            signer_sha256: d1a532150adaf90048260d76359261aa716abafc45c53c5dc18845029184334a
             run_tests: true
           - arch: x64
             runner: macos-15-intel
             target: x86_64-apple-darwin
+            signer_sha256: 14ef11bedd51a8d95eafd767939ae96d5900e5a61511bef75bb21db6e7c74140
             run_tests: false
     steps:
       - uses: actions/checkout@v4
@@ -150,15 +152,35 @@ jobs:
         if: matrix.run_tests
         run: cargo test --locked --workspace
 
-      - name: Build and package macOS app
+      - name: Build macOS app
         env:
           TARGET: ${{ matrix.target }}
           APP_VERSION: ${{ needs.validate.outputs.version }}
+        run: sh desktop/package-macos.sh --unsigned
+
+      - name: Install rcodesign
+        working-directory: ${{ runner.temp }}
+        env:
+          TARGET: ${{ matrix.target }}
+          SIGNER_SHA256: ${{ matrix.signer_sha256 }}
+        run: |
+          tool="apple-codesign-0.29.0-$TARGET"
+          curl -fsSL --retry 3 "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/$tool.tar.gz" -o signer.tar.gz
+          echo "$SIGNER_SHA256  signer.tar.gz" | shasum -a 256 -c -
+          tar -xzf signer.tar.gz "$tool/rcodesign"
+          echo "$PWD/$tool" >> "$GITHUB_PATH"
+
+      - name: Sign and verify macOS app
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: sh desktop/sign-macos.sh
+
+      - name: Package macOS zip
+        env:
           RELEASE_TAG: ${{ needs.validate.outputs.tag }}
           ARCH: ${{ matrix.arch }}
-        run: |
-          sh desktop/package-macos.sh
-          ditto -c -k --sequesterRsrc --keepParent dist/WeClipSync.app "dist/WeClipSync-${RELEASE_TAG}-macos-${ARCH}.zip"
+        run: ditto -c -k --sequesterRsrc --keepParent dist/WeClipSync.app "dist/WeClipSync-${RELEASE_TAG}-macos-${ARCH}.zip"
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4

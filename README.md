@@ -27,6 +27,8 @@ Windows 和 macOS 的独立剪贴板客户端。通过 [wx-ime-sdk](https://gith
 - Windows 使用 Visual Studio C++ Build Tools、Windows SDK 和原生 Perl。运行 `.\desktop\build-windows.ps1 -Release`，打开 `target\release\weclipsync.exe`。脚本也能识别解压到 `target\tools` 下的便携版 Perl 和 protoc。图形界面依赖 WebView2 Runtime。
 - macOS 安装 Xcode Command Line Tools 和 protobuf。在 Intel 或 Apple Silicon Mac 上运行 `sh desktop/package-macos.sh`，打开 `dist/WeClipSync.app`。脚本按本机架构构建并进行本地签名。
 
+macOS 发布包使用 WeClipSync 专用的自签名证书。维护者在本机安装 `rcodesign`，用 `git config --local weclipsync.macosSigningCertificate` 和 `git config --local weclipsync.macosSigningPasswordFile` 分别设置 P12 和密码文件的绝对路径。两项都未设置时，本地构建使用临时签名。GitHub Actions 从仓库 Secrets 读取 `MACOS_CERTIFICATE_BASE64`（P12 文件的单行 Base64）和 `MACOS_CERTIFICATE_PASSWORD`。发布时会核对证书的 SHA-256 指纹并验证签名，缺少证书或验证失败会停止发布。
+
 Windows 正式签名需要 Windows SDK 中的 SignTool。本机用 `git config --local weclipsync.signingCertificate` 和 `git config --local weclipsync.signingPasswordFile` 分别设置 P12/PFX 证书和密码文件的绝对路径，之后 `-Release` 构建会自动签名并添加 DigiCert 时间戳。GitHub Actions 从仓库 Secrets 读取 `WINDOWS_CERTIFICATE_BASE64`（证书文件的 Base64 编码）和 `WINDOWS_CERTIFICATE_PASSWORD`。两项都未配置时，工作流会提示警告并生成未签名包。
 
 `core` 包含配对、设备状态、收发和回执逻辑。`desktop` 提供剪贴板适配、托盘和窗口。未来 Android 客户端可以通过 `Clipboard` 接口接入共享核心，需要另行实现系统剪贴板和应用生命周期管理。
